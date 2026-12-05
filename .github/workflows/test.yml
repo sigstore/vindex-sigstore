@@ -1,0 +1,102 @@
+#
+# Copyright 2026 The Sigstore Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Test
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: "test-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      # Includes running each MapFn as WebAssembly in the VIndex WASM host.
+      - name: Test
+        run: make test
+
+      - name: Build WASM MapFns and vindexd
+        run: make all
+
+  build-images:
+    name: Build ${{ matrix.name }} image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: vindexd
+            file: Dockerfile
+            target: deploy
+          - name: vindexd local-deploy
+            file: Dockerfile
+            target: local-deploy
+          - name: mapfn-hashedrekordv002
+            file: Dockerfile.mapfn
+            target: deploy
+            build-args: MAPFN_TYPE=hashedrekordv002
+          - name: mapfn-identityv001
+            file: Dockerfile.mapfn
+            target: deploy
+            build-args: MAPFN_TYPE=identityv001
+          - name: mapfn-identityv001 local-deploy
+            file: Dockerfile.mapfn
+            target: local-deploy
+            build-args: MAPFN_TYPE=identityv001
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+        with:
+          cache-binary: false
+
+      - name: Build ${{ matrix.name }} image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          push: false
+          platforms: linux/amd64,linux/arm64
+          build-args: ${{ matrix.build-args }}

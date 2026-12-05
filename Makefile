@@ -13,9 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-.PHONY: all vindexd keygen docker-build docker-build-vindexd test clean ldflags help
+.PHONY: all wasm wasm-hashedrekordv002 wasm-identityv001 vindexd keygen docker-build docker-build-vindexd docker-build-mapfn docker-build-mapfn-hashedrekordv002 docker-build-mapfn-identityv001 test clean ldflags help
 
-all: vindexd
+all: wasm vindexd
 
 ORIGIN ?= vindex.rekor.sigstore.dev
 ALG ?= mldsa44
@@ -45,6 +45,16 @@ SERVER_LDFLAGS=$(VINDEX_LDFLAGS)
 IMAGE_REPO ?= ghcr.io/sigstore/vindex-sigstore
 DOCKER_TARGET ?= deploy
 
+wasm: wasm-hashedrekordv002 wasm-identityv001 ## Compile both hashedrekord and identity MapFn WebAssembly modules
+
+wasm-hashedrekordv002: ## Compile the Rekor v2 hashedrekord v0.0.2 MapFn (bin/mapper-hashedrekordv002.wasm)
+	@mkdir -p bin
+	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-buildid=" -buildmode=c-shared -o bin/mapper-hashedrekordv002.wasm ./mapfn/hashedrekordv002
+
+wasm-identityv001: ## Compile the Rekor PQC identity v0.0.1 MapFn (bin/mapper-identityv001.wasm)
+	@mkdir -p bin
+	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-buildid=" -buildmode=c-shared -o bin/mapper-identityv001.wasm ./mapfn/identityv001
+
 vindexd: ## Build the vindexd server binary from upstream module
 	@mkdir -p bin
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(SERVER_LDFLAGS)" -o bin/vindexd github.com/transparency-dev/incubator/vindex/cmd/vindexd
@@ -52,7 +62,7 @@ vindexd: ## Build the vindexd server binary from upstream module
 keygen: ## Generate an ML-DSA-44 Note signing and verification keypair (override with ORIGIN=... or ALG=ed25519)
 	@go run github.com/transparency-dev/incubator/scripts/keygen -alg="$(ALG)" "$(ORIGIN)"
 
-docker-build: docker-build-vindexd
+docker-build: docker-build-vindexd docker-build-mapfn ## Build vindexd and both mapfn container images
 
 docker-build-vindexd: ## Build the vindexd container image
 	docker build --target $(DOCKER_TARGET) \
@@ -61,14 +71,30 @@ docker-build-vindexd: ## Build the vindexd container image
 		-t $(IMAGE_REPO)/vindexd:latest \
 		-f Dockerfile .
 
+docker-build-mapfn: docker-build-mapfn-hashedrekordv002 docker-build-mapfn-identityv001 ## Build both mapfn-hashedrekordv002 and mapfn-identityv001 container images
+
+docker-build-mapfn-hashedrekordv002: ## Build the mapfn-hashedrekordv002 container image
+	docker build --target deploy \
+		--build-arg MAPFN_TYPE=hashedrekordv002 \
+		-t $(IMAGE_REPO)/mapfn-hashedrekordv002:$(GIT_VERSION) \
+		-t $(IMAGE_REPO)/mapfn-hashedrekordv002:latest \
+		-f Dockerfile.mapfn .
+
+docker-build-mapfn-identityv001: ## Build the mapfn-identityv001 container image
+	docker build --target deploy \
+		--build-arg MAPFN_TYPE=identityv001 \
+		-t $(IMAGE_REPO)/mapfn-identityv001:$(GIT_VERSION) \
+		-t $(IMAGE_REPO)/mapfn-identityv001:latest \
+		-f Dockerfile.mapfn .
+
 ldflags: ## Print ldflags
 	@echo $(SERVER_LDFLAGS)
 
-test: ## Run all unit tests
+test: ## Run all tests, including running each MapFn as WebAssembly in the VIndex WASM host
 	go test ./...
 
 clean: ## Remove built binaries and artifacts
-	rm -rf bin dist vindexd vindexd_debug
+	rm -rf bin dist vindexd vindexd_debug *.wasm
 
 ##################
 # help

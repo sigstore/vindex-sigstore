@@ -21,7 +21,7 @@ ENV APP_ROOT=/opt/app-root
 ENV GOPATH=$APP_ROOT
 
 WORKDIR $APP_ROOT/src/
-ADD go.mod go.sum* tools.go $APP_ROOT/src/
+COPY go.mod go.sum* tools.go $APP_ROOT/src/
 RUN go mod download
 
 ARG SERVER_LDFLAGS
