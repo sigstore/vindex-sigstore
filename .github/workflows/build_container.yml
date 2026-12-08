@@ -168,7 +168,7 @@ jobs:
           subject-path: bin/mapper-${{ matrix.mapfn }}.wasm
 
       - name: Upload mapper-${{ matrix.mapfn }}.wasm workflow artifact
-        uses: actions/upload-artifact@v6.0.0
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: mapper-${{ matrix.mapfn }}-wasm
           path: |
