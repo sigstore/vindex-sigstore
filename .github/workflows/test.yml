@@ -49,7 +49,7 @@ jobs:
       - name: Test
         run: make test
 
-      - name: Build WASM MapFns and vindexd
+      - name: Build WASM MapFns, vindexd, and vindex-auditor
         run: make all
 
   build-images:
@@ -66,6 +66,12 @@ jobs:
             target: deploy
           - name: vindexd local-deploy
             file: Dockerfile
+            target: local-deploy
+          - name: vindex-auditor
+            file: Dockerfile.auditor
+            target: deploy
+          - name: vindex-auditor local-deploy
+            file: Dockerfile.auditor
             target: local-deploy
           - name: mapfn-hashedrekordv002
             file: Dockerfile.mapfn

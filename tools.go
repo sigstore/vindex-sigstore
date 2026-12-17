@@ -17,5 +17,6 @@
 package tools
 
 import (
+	_ "github.com/transparency-dev/incubator/vindex/cmd/vindex-auditor"
 	_ "github.com/transparency-dev/incubator/vindex/cmd/vindexd"
 )

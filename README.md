@@ -1,6 +1,6 @@
 # vindex-sigstore (Experimental)
 
-`vindex-sigstore` packages the [Verifiable Index (`vindexd`)](https://github.com/transparency-dev/incubator/tree/main/vindex) daemon and Sigstore's Rekor Identity Monitor WebAssembly mapping functions (`mapper-hashedrekordv002.wasm` and `mapper-identityv001.wasm`) as independent, separately verifiable artifacts.
+`vindex-sigstore` packages the [Verifiable Index (`vindexd`)](https://github.com/transparency-dev/incubator/tree/main/vindex) daemon, its independent auditor (`vindex-auditor`), and Sigstore's Rekor Identity Monitor WebAssembly mapping functions (`mapper-hashedrekordv002.wasm` and `mapper-identityv001.wasm`) as independent, separately verifiable artifacts.
 
 ## Architecture & Published Artifacts
 
@@ -24,6 +24,11 @@ This repository builds and publishes separate artifacts for `vindexd` and each R
      * Tile cache (`--tile_cache_dir=/mnt/disks/data/tiles`)
 
      The Output Log, PebbleDB, and the trie are one unit of durable state. `vindexd` cannot rebuild one of them from the others, so they are kept on the same disk. Only the tile cache can be discarded.
+
+4. **`ghcr.io/sigstore/vindex-sigstore/vindex-auditor` (`Dockerfile.auditor`)**
+   * Compiles `vindex-auditor` from `github.com/transparency-dev/incubator/vindex/cmd/vindex-auditor`. The auditor re-indexes the input log with the same `mapper.wasm`, recomputes the index root, and compares it with every state that `vindexd` commits to its Output Log. It is meant to be run by someone other than the `vindexd` operator.
+   * Like `vindexd`, it consumes `/etc/vindex/mapper.wasm` from a mounted `mapfn-*` volume and runs unprivileged as `nonroot` (`65532:65532`), with `deploy` and `local-deploy` targets.
+   * Keeps its state in one Pebble store (`--db_path=/mnt/disks/data/auditor`), and serves `/metrics`, `/healthz`, and `/readyz` on `--metrics_addr`. On a root mismatch it stops auditing and leaves its store untouched as evidence; `/readyz` then returns 503 while `/healthz` stays 200, so that an orchestrator does not restart it.
 
 ---
 
@@ -110,3 +115,16 @@ MAPFN_TYPE=identityv001 \
 OUTPUT_LOG_SIGNER_KEY="PRIVATE+KEY+..." \
 docker compose up --build
 ```
+
+### Running the auditor
+
+The `vindex-auditor` service is optional. To start it alongside `vindexd`, enable the `auditor` profile and set `OUTPUT_LOG_PUBKEY` to the verifier key that `make keygen` prints with the signer key:
+
+```bash
+MAPFN_TYPE=identityv001 \
+OUTPUT_LOG_SIGNER_KEY="PRIVATE+KEY+..." \
+OUTPUT_LOG_PUBKEY="vindex.rekor.sigstore.dev+..." \
+docker compose --profile auditor up --build
+```
+
+The auditor reads the Output Log from `vindexd` over the Compose network and the input log from `INPUT_LOG_URL`. It keeps its store in the `vindex_auditor_data` volume, or in the host directory given by `AUDITOR_DISK_PATH`, under `auditor/`, and serves its metrics and health endpoints on host port `9091`.

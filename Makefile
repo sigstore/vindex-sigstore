@@ -13,9 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-.PHONY: all wasm wasm-hashedrekordv002 wasm-identityv001 vindexd keygen docker-build docker-build-vindexd docker-build-mapfn docker-build-mapfn-hashedrekordv002 docker-build-mapfn-identityv001 test clean ldflags help
+.PHONY: all wasm wasm-hashedrekordv002 wasm-identityv001 vindexd vindex-auditor keygen docker-build docker-build-vindexd docker-build-auditor docker-build-mapfn docker-build-mapfn-hashedrekordv002 docker-build-mapfn-identityv001 test clean ldflags help
 
-all: wasm vindexd
+all: wasm vindexd vindex-auditor
 
 ORIGIN ?= vindex.rekor.sigstore.dev
 ALG ?= mldsa44
@@ -59,10 +59,14 @@ vindexd: ## Build the vindexd server binary from upstream module
 	@mkdir -p bin
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(SERVER_LDFLAGS)" -o bin/vindexd github.com/transparency-dev/incubator/vindex/cmd/vindexd
 
+vindex-auditor: ## Build the vindex-auditor binary from upstream module
+	@mkdir -p bin
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(SERVER_LDFLAGS)" -o bin/vindex-auditor github.com/transparency-dev/incubator/vindex/cmd/vindex-auditor
+
 keygen: ## Generate an ML-DSA-44 Note signing and verification keypair (override with ORIGIN=... or ALG=ed25519)
 	@go run github.com/transparency-dev/incubator/scripts/keygen -alg="$(ALG)" "$(ORIGIN)"
 
-docker-build: docker-build-vindexd docker-build-mapfn ## Build vindexd and both mapfn container images
+docker-build: docker-build-vindexd docker-build-auditor docker-build-mapfn ## Build the vindexd, vindex-auditor, and both mapfn container images
 
 docker-build-vindexd: ## Build the vindexd container image
 	docker build --target $(DOCKER_TARGET) \
@@ -70,6 +74,13 @@ docker-build-vindexd: ## Build the vindexd container image
 		-t $(IMAGE_REPO)/vindexd:$(GIT_VERSION) \
 		-t $(IMAGE_REPO)/vindexd:latest \
 		-f Dockerfile .
+
+docker-build-auditor: ## Build the vindex-auditor container image
+	docker build --target $(DOCKER_TARGET) \
+		--build-arg SERVER_LDFLAGS="$(SERVER_LDFLAGS)" \
+		-t $(IMAGE_REPO)/vindex-auditor:$(GIT_VERSION) \
+		-t $(IMAGE_REPO)/vindex-auditor:latest \
+		-f Dockerfile.auditor .
 
 docker-build-mapfn: docker-build-mapfn-hashedrekordv002 docker-build-mapfn-identityv001 ## Build both mapfn-hashedrekordv002 and mapfn-identityv001 container images
 

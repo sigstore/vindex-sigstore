@@ -1,0 +1,50 @@
+#
+# Copyright 2026 The Sigstore Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Debian 13 (Trixie) image to build binary for distroless/static-debian13
+FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS builder
+ARG TARGETOS
+ARG TARGETARCH
+ENV APP_ROOT=/opt/app-root
+ENV GOPATH=$APP_ROOT
+
+WORKDIR $APP_ROOT/src/
+COPY go.mod go.sum* tools.go $APP_ROOT/src/
+RUN go mod download
+
+ARG SERVER_LDFLAGS
+# Build vindex-auditor for deployment from pinned upstream module
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} CGO_ENABLED=0 go build -trimpath -ldflags "${SERVER_LDFLAGS}" -o vindex-auditor github.com/transparency-dev/incubator/vindex/cmd/vindex-auditor
+
+# Pre-create persistent disk and WASM mount points so Docker named volumes inherit nonroot (65532:65532) ownership
+RUN mkdir -p /mnt/disks/data /etc/vindex
+
+# Production deployment build
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS deploy
+# Retrieve the binary and mount directories from the builder stage
+COPY --from=builder /opt/app-root/src/vindex-auditor /usr/local/bin/vindex-auditor
+COPY --from=builder --chown=65532:65532 /mnt/disks /mnt/disks
+COPY --from=builder --chown=65532:65532 /etc/vindex /etc/vindex
+EXPOSE 9090
+ENTRYPOINT ["/usr/local/bin/vindex-auditor"]
+
+# Local deployment build (includes a shell and curl)
+FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS local-deploy
+COPY --from=builder /opt/app-root/src/vindex-auditor /usr/local/bin/vindex-auditor
+COPY --from=builder --chown=65532:65532 /mnt/disks /mnt/disks
+COPY --from=builder --chown=65532:65532 /etc/vindex /etc/vindex
+USER 65532:65532
+EXPOSE 9090
+ENTRYPOINT ["/usr/local/bin/vindex-auditor"]
