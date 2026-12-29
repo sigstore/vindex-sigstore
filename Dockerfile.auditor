@@ -14,7 +14,7 @@
 # limitations under the License.
 
 # Debian 13 (Trixie) image to build binary for distroless/static-debian13
-FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 ENV APP_ROOT=/opt/app-root
@@ -41,7 +41,7 @@ EXPOSE 9090
 ENTRYPOINT ["/usr/local/bin/vindex-auditor"]
 
 # Local deployment build (includes a shell and curl)
-FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS local-deploy
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS local-deploy
 COPY --from=builder /opt/app-root/src/vindex-auditor /usr/local/bin/vindex-auditor
 COPY --from=builder --chown=65532:65532 /mnt/disks /mnt/disks
 COPY --from=builder --chown=65532:65532 /etc/vindex /etc/vindex
